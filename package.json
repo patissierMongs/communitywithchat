@@ -1,6 +1,6 @@
 {
   "name": "community",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "커뮤니티 웹사이트 - PWA, 게시판, 실시간 채팅",
   "main": "src/server.js",
   "scripts": {
