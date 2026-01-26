@@ -5,3 +5,10 @@ uploads/*
 !uploads/.gitkeep
 *.log
 .DS_Store
+
+# SSL certificates and private keys
+nginx/ssl/*.pem
+nginx/ssl/*.key
+nginx/ssl/*.crt
+!nginx/ssl/.gitkeep
+!nginx/ssl/README.md
