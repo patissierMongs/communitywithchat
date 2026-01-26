@@ -1,0 +1,13 @@
+apiVersion: 1
+
+providers:
+  - name: 'Community Dashboards'
+    orgId: 1
+    folder: 'Community'
+    folderUid: 'community'
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    allowUiUpdates: true
+    options:
+      path: /var/lib/grafana/dashboards
