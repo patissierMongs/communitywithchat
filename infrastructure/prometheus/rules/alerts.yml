@@ -1,0 +1,217 @@
+groups:
+  # 서버 리소스 알림
+  - name: server_alerts
+    rules:
+      # CPU 사용률 80% 초과
+      - alert: HighCPUUsage
+        expr: 100 - (avg by(instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 80
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "높은 CPU 사용률 ({{ $labels.instance }})"
+          description: "CPU 사용률이 {{ $value | printf \"%.1f\" }}%입니다."
+
+      # CPU 사용률 95% 초과
+      - alert: CriticalCPUUsage
+        expr: 100 - (avg by(instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 95
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "심각한 CPU 사용률 ({{ $labels.instance }})"
+          description: "CPU 사용률이 {{ $value | printf \"%.1f\" }}%입니다. 즉시 확인이 필요합니다."
+
+      # 메모리 사용률 85% 초과
+      - alert: HighMemoryUsage
+        expr: (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100 > 85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "높은 메모리 사용률 ({{ $labels.instance }})"
+          description: "메모리 사용률이 {{ $value | printf \"%.1f\" }}%입니다."
+
+      # 디스크 사용률 80% 초과
+      - alert: HighDiskUsage
+        expr: (1 - (node_filesystem_avail_bytes{fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay"})) * 100 > 80
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "높은 디스크 사용률 ({{ $labels.instance }})"
+          description: "디스크 사용률이 {{ $value | printf \"%.1f\" }}%입니다. (마운트: {{ $labels.mountpoint }})"
+
+      # 디스크 사용률 90% 초과
+      - alert: CriticalDiskUsage
+        expr: (1 - (node_filesystem_avail_bytes{fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay"})) * 100 > 90
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "심각한 디스크 사용률 ({{ $labels.instance }})"
+          description: "디스크 사용률이 {{ $value | printf \"%.1f\" }}%입니다. 즉시 정리가 필요합니다."
+
+  # 컨테이너 알림
+  - name: container_alerts
+    rules:
+      # 컨테이너 다운
+      - alert: ContainerDown
+        expr: absent(container_last_seen{name=~"community.*|gitlab|elasticsearch|kibana|grafana|prometheus"})
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "컨테이너 다운"
+          description: "주요 컨테이너가 실행되지 않고 있습니다."
+
+      # 컨테이너 재시작 반복
+      - alert: ContainerRestarting
+        expr: increase(container_restart_count{name=~"community.*"}[1h]) > 3
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "컨테이너 재시작 반복 ({{ $labels.name }})"
+          description: "1시간 동안 {{ $value }}번 재시작되었습니다."
+
+      # 컨테이너 CPU 사용률 높음
+      - alert: ContainerHighCPU
+        expr: sum(rate(container_cpu_usage_seconds_total{name=~"community.*"}[5m])) by (name) * 100 > 80
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "컨테이너 CPU 사용률 높음 ({{ $labels.name }})"
+          description: "{{ $labels.name }} 컨테이너의 CPU 사용률이 {{ $value | printf \"%.1f\" }}%입니다."
+
+      # 컨테이너 메모리 사용률 높음
+      - alert: ContainerHighMemory
+        expr: (container_memory_usage_bytes{name=~"community.*"} / container_spec_memory_limit_bytes{name=~"community.*"}) * 100 > 85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "컨테이너 메모리 사용률 높음 ({{ $labels.name }})"
+          description: "{{ $labels.name }} 컨테이너의 메모리 사용률이 {{ $value | printf \"%.1f\" }}%입니다."
+
+  # 앱 알림
+  - name: app_alerts
+    rules:
+      # 앱 헬스체크 실패
+      - alert: AppHealthCheckFailed
+        expr: probe_success{job="community-app"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "앱 헬스체크 실패"
+          description: "Community 앱이 응답하지 않습니다."
+
+      # HTTP 에러율 높음
+      - alert: HighHTTPErrorRate
+        expr: sum(rate(http_requests_total{status=~"5.."}[5m])) / sum(rate(http_requests_total[5m])) * 100 > 5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "HTTP 에러율 높음"
+          description: "5xx 에러율이 {{ $value | printf \"%.2f\" }}%입니다."
+
+      # 응답 시간 느림
+      - alert: SlowResponseTime
+        expr: histogram_quantile(0.95, rate(http_request_duration_seconds_bucket[5m])) > 2
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "응답 시간 느림"
+          description: "95퍼센타일 응답 시간이 {{ $value | printf \"%.2f\" }}초입니다."
+
+  # Redis 알림
+  - name: redis_alerts
+    rules:
+      # Redis 다운
+      - alert: RedisDown
+        expr: redis_up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Redis 서버 다운"
+          description: "Redis 서버가 응답하지 않습니다."
+
+      # Redis 메모리 사용률 높음
+      - alert: RedisHighMemory
+        expr: redis_memory_used_bytes / redis_memory_max_bytes * 100 > 80
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Redis 메모리 사용률 높음"
+          description: "Redis 메모리 사용률이 {{ $value | printf \"%.1f\" }}%입니다."
+
+      # Redis 연결 수 많음
+      - alert: RedisHighConnections
+        expr: redis_connected_clients > 100
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Redis 연결 수 많음"
+          description: "현재 {{ $value }}개의 클라이언트가 연결되어 있습니다."
+
+  # Elasticsearch 알림
+  - name: elasticsearch_alerts
+    rules:
+      # Elasticsearch 클러스터 상태
+      - alert: ElasticsearchClusterRed
+        expr: elasticsearch_cluster_health_status{color="red"} == 1
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Elasticsearch 클러스터 상태 Red"
+          description: "Elasticsearch 클러스터가 Red 상태입니다. 데이터 손실 가능성이 있습니다."
+
+      - alert: ElasticsearchClusterYellow
+        expr: elasticsearch_cluster_health_status{color="yellow"} == 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Elasticsearch 클러스터 상태 Yellow"
+          description: "Elasticsearch 클러스터가 Yellow 상태입니다. 일부 샤드가 복제되지 않았습니다."
+
+      # Elasticsearch 힙 메모리
+      - alert: ElasticsearchHighHeapUsage
+        expr: elasticsearch_jvm_memory_used_bytes{area="heap"} / elasticsearch_jvm_memory_max_bytes{area="heap"} * 100 > 85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Elasticsearch 힙 메모리 높음"
+          description: "JVM 힙 메모리 사용률이 {{ $value | printf \"%.1f\" }}%입니다."
+
+  # GitLab 알림
+  - name: gitlab_alerts
+    rules:
+      # GitLab 서비스 다운
+      - alert: GitLabDown
+        expr: probe_success{job="gitlab"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "GitLab 서버 다운"
+          description: "GitLab이 응답하지 않습니다."
+
+      # GitLab Sidekiq 지연
+      - alert: GitLabSidekiqHighLatency
+        expr: gitlab_sidekiq_jobs_latency_seconds > 60
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "GitLab Sidekiq 지연"
+          description: "Sidekiq 작업 지연이 {{ $value }}초입니다."
