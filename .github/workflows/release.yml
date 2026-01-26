@@ -1,0 +1,126 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+  packages: write
+
+env:
+  DOCKER_IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  # ============================================
+  # Create Release
+  # ============================================
+  release:
+    name: Create Release
+    runs-on: ubuntu-latest
+
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Get version
+        id: version
+        run: echo "version=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
+
+      - name: Generate changelog
+        id: changelog
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { data: releases } = await github.rest.repos.listReleases({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              per_page: 1
+            });
+
+            const previousTag = releases[0]?.tag_name || '';
+
+            const { data: commits } = await github.rest.repos.compareCommits({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              base: previousTag || 'HEAD~50',
+              head: context.sha
+            });
+
+            const features = [];
+            const fixes = [];
+            const others = [];
+
+            commits.commits.forEach(c => {
+              const msg = c.commit.message.split('\n')[0];
+              const shortSha = c.sha.substring(0, 7);
+
+              if (msg.startsWith('feat')) {
+                features.push(`- ${msg} (${shortSha})`);
+              } else if (msg.startsWith('fix')) {
+                fixes.push(`- ${msg} (${shortSha})`);
+              } else if (!msg.startsWith('Merge') && !msg.startsWith('chore')) {
+                others.push(`- ${msg} (${shortSha})`);
+              }
+            });
+
+            let changelog = '';
+            if (features.length) changelog += `## ✨ Features\n${features.join('\n')}\n\n`;
+            if (fixes.length) changelog += `## 🐛 Bug Fixes\n${fixes.join('\n')}\n\n`;
+            if (others.length) changelog += `## 📦 Other Changes\n${others.join('\n')}\n\n`;
+
+            return changelog || 'No changes documented.';
+          result-encoding: string
+
+      - name: Create GitHub Release
+        uses: actions/github-script@v7
+        with:
+          script: |
+            await github.rest.repos.createRelease({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              tag_name: context.ref.replace('refs/tags/', ''),
+              name: `Release ${context.ref.replace('refs/tags/', '')}`,
+              body: ${{ steps.changelog.outputs.result }},
+              draft: false,
+              prerelease: context.ref.includes('-rc') || context.ref.includes('-beta')
+            });
+
+  # ============================================
+  # Build & Push Release Image
+  # ============================================
+  docker:
+    name: Build Release Image
+    runs-on: ubuntu-latest
+    needs: release
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.DOCKER_IMAGE }}:${{ needs.release.outputs.version }}
+            ${{ env.DOCKER_IMAGE }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
