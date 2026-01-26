@@ -4,13 +4,13 @@ const db = require('./models/database');
 function seed() {
   console.log('Seeding database...');
 
-  // Create admin user (upicaso)
+  // Create admin user
   const adminStmt = db.prepare(`
     INSERT OR IGNORE INTO users (google_id, name, email, is_anonymous)
     VALUES (?, ?, ?, ?)
   `);
-  adminStmt.run('admin_upicaso', 'upicaso', 'upicaso@gmail.com', 0);
-  const admin = db.prepare('SELECT * FROM users WHERE google_id = ?').get('admin_upicaso');
+  adminStmt.run('admin_example', 'Admin', 'admin@example.com', 0);
+  const admin = db.prepare('SELECT * FROM users WHERE google_id = ?').get('admin_example');
   console.log('Admin user created:', admin.name);
 
   // Create anonymous users
@@ -42,7 +42,7 @@ function seed() {
     postStmt.run(
       admin.id,
       '커뮤니티에 오신 것을 환영합니다!',
-      `안녕하세요, 커뮤니티 관리자 upicaso입니다.
+      `안녕하세요, 커뮤니티 관리자입니다.
 
 이 커뮤니티는 자유롭게 글을 쓰고 소통할 수 있는 공간입니다.
 

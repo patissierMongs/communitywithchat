@@ -40,7 +40,7 @@ router.post('/', async (req, res) => {
       try {
         await transporter.sendMail({
           from: process.env.SMTP_USER,
-          to: process.env.CONTACT_EMAIL || 'upicaso@gmail.com',
+          to: process.env.CONTACT_EMAIL || 'admin@example.com',
           subject: `[문의하기] ${title}`,
           html: `
             <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
